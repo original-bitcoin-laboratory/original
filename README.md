@@ -32,7 +32,7 @@ package that includes the RAR codec; some packages named `7z` lack it.
 python tools/fetch.py            # download the archive; kept only if it matches the 2009 record
 python tools/verify.py           # every gate below; exit 0 only if a release is selected and all checks pass
 python tools/test_verify.py      # 37 tests: each gate has a case that must pass and controls that must fail
-python tools/test_fetch.py       # 4 tests of the fetcher's offline parts
+python tools/test_fetch.py       # offline tests for archive discovery and exit codes
 python tools/fetch.py --recheck  # re-fetch both pieces of evidence from their public archives and compare
 ```
 

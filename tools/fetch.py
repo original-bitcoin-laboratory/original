@@ -13,7 +13,8 @@ fetched once and saved under every name. Sources tried, in order:
                                            them with the pinned copies
 
 Exit status: 0 every release archive held; 1 some not found after a complete search;
-2 some not found and the search was incomplete (a source was unavailable); --recheck: 0 both match.
+2 some not found and the search was incomplete (a source was unavailable), or --only names an
+archive absent from the pinned record; --recheck: 0 both match.
 """
 import argparse
 import hashlib
@@ -68,9 +69,9 @@ def wayback_captures(pins):
                 raise ValueError('not JSON (%s)' % ctype)
             rows = json.loads(body or b'[]')
         except urllib.error.HTTPError as e:
+            _wayback['complete'] = False
             if e.code in (502, 503, 504):                 # still failing after retries: an outage, stop asking
                 print('   the Wayback Machine answered %d: its captures are skipped this run' % e.code)
-                _wayback['complete'] = False
                 return found
             print('   cdx %s: %s' % (prefix, repr(e)[:80]))
             continue
@@ -192,11 +193,14 @@ def main():
     pins = verify.load_pins()
     if a.recheck:
         return 0 if recheck(pins) else 1
-    groups = group_rows(verify.read_record(pins))
+    groups = group_rows(verify.read_record(pins)).values()
+    if a.only is not None:
+        groups = [rows for rows in groups if any(row['file'] == a.only for row in rows)]
+        if not groups:
+            ap.error(f"--only: {a.only!r} is not a release archive in the pinned record")
+
     missing = []
-    for key, rows in sorted(groups.items(), key=lambda kv: min(r['released'] for r in kv[1])):
-        if a.only and a.only not in {r['file'] for r in rows}:
-            continue
+    for rows in sorted(groups, key=lambda group: min(row['released'] for row in group)):
         if not fetch_group(rows, pins, a.artifacts):
             missing += sorted({r['file'] for r in rows})
     print('\nnot held: %s' % (', '.join(missing) if missing else 'none'))
