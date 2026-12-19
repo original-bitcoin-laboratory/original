@@ -87,3 +87,5 @@ python replay/test_replay.py            # tests that need neither Wine nor the n
 
 Each run keeps its evidence in `artifacts/replay-<time>/`: the program's `debug.log` and `datadir/`, the feeder's
 log, `isolation.txt`, `environment.txt` and `inputs.sha256`.
+The driver analyses the evidence and writes `replay/RESULT.json` only after the isolated command succeeds.
+A failed command keeps its exit status and any evidence already copied to the run directory.

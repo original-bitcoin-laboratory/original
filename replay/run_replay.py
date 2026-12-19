@@ -64,8 +64,10 @@ def main():
     rc = subprocess.call(cmd)
     shutil.rmtree(stage, ignore_errors=True)
     print('isolated run exit status %d' % rc, flush=True)
+    if rc:
+        return rc
     if not os.path.isdir(out):
-        return rc or 1
+        return 1
     return subprocess.call([sys.executable, os.path.join(ROOT, 'replay', 'analyse.py'), out, '--blocks', blocks,
                             '--manifest', manifest, '--chain', os.path.join(ROOT, 'replay', 'CHAIN.json'),
                             '--write', os.path.join(ROOT, 'replay', 'RESULT.json')])

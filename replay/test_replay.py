@@ -3,6 +3,7 @@
 
   - the feeder, against a stand-in client that speaks the January 2009 protocol as src/main.cpp does;
   - analyse.py, on made-up evidence folders, including controls that must answer 'no';
+  - run_replay.py, on a failed isolated run with a partial evidence folder;
   - the header checks of fetch_chain.py, on the real headers if they have been fetched.
 
     python replay/test_replay.py
@@ -18,6 +19,8 @@ import sys
 import tempfile
 import threading
 import unittest
+from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -25,6 +28,7 @@ sys.path.insert(0, HERE)
 import analyse  # noqa: E402
 import feed_v01  # noqa: E402
 import fetch_chain  # noqa: E402
+import run_replay  # noqa: E402
 
 MAGIC = bytes.fromhex('f9beb4d9')
 
@@ -217,6 +221,55 @@ class Analyse(unittest.TestCase):
 
     def test_control_feed_incomplete(self):
         self.assertEqual(self.run_case(feeder='stalled')[1]['answer'], 'no')
+
+
+class ReplayDriver(unittest.TestCase):
+    def test_isolated_failure_keeps_its_status_and_the_previous_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'release' / 'v0.1.3').mkdir(parents=True)
+            manifest = root / 'evidence' / 'manifest-v0.1.3.tsv'
+            manifest.parent.mkdir()
+            binaries = {name: name.encode() for name in run_replay.BINARIES}
+            manifest.write_text(''.join(
+                f'{name}\t{len(data)}\t{hashlib.sha256(data).hexdigest()}\tbinary\ttest\n'
+                for name, data in binaries.items()
+            ), encoding='utf-8')
+            artifacts = root / 'artifacts'
+            blocks = artifacts / 'chain' / 'blocks-2009.dat'
+            blocks.parent.mkdir(parents=True)
+            blocks.write_bytes(b'blocks fixture')
+            result = root / 'replay' / 'RESULT.json'
+            result.parent.mkdir()
+            (result.parent / 'CHAIN.json').write_text(json.dumps({
+                'blocks_file_sha256': hashlib.sha256(blocks.read_bytes()).hexdigest(),
+            }), encoding='utf-8')
+            previous_result = b'{"answer": "yes"}\n'
+            result.write_bytes(previous_result)
+
+            def extract(_archive, _seven_zip, target):
+                Path(target).mkdir()
+                return binaries
+
+            def call(command):
+                if '--write' in command:
+                    result.write_bytes(b'{"answer": "no"}\n')
+                    return 1
+                output = artifacts / Path(command[-1]).name
+                output.mkdir()
+                (output / 'isolation.txt').write_text('ISOLATION FAILED\n', encoding='utf-8')
+                return 4
+
+            with mock.patch.object(run_replay, 'ROOT', directory), \
+                    mock.patch.object(run_replay.verify, 'find_7z', return_value='7z'), \
+                    mock.patch.object(run_replay.verify, 'extract', side_effect=extract), \
+                    mock.patch.object(run_replay.subprocess, 'call', side_effect=call) as child:
+                status = run_replay.main()
+
+            self.assertEqual(status, 4)
+            child.assert_called_once()
+            self.assertEqual(result.read_bytes(), previous_result)
+            self.assertEqual(len(list(artifacts.glob('replay-*/isolation.txt'))), 1)
 
 
 class Headers(unittest.TestCase):
