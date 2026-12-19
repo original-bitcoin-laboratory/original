@@ -10,6 +10,7 @@ Each node checks them again against the same manifest every time it starts (node
 """
 import os
 import sys
+from tempfile import TemporaryDirectory
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -33,21 +34,27 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     out = sys.argv[1]
-    if os.path.exists(out):
+    if os.path.lexists(out):
         raise SystemExit('refusing: %s already exists' % out)
     pinned = pins()
     archive = os.path.join(ROOT, 'artifacts', 'bitcoin-%s.rar' % VERSION.lstrip('v'))
-    os.makedirs(out)
-    files = verify.extract(archive, verify.find_7z(), os.path.join(out, 'x'))
-    import shutil
-    try:
+    parent = os.path.dirname(os.path.abspath(out))
+    os.makedirs(parent, exist_ok=True)
+    with TemporaryDirectory(dir=parent, prefix='.stage-') as work:
+        files = verify.extract(archive, verify.find_7z(), os.path.join(work, 'extracted'))
+        staged = os.path.join(work, 'verified')
+        os.mkdir(staged)
         for name in BINARIES:
+            if name not in files:
+                raise SystemExit('%s is missing from the archive' % name)
             if verify.sha256(files[name]) != pinned[name]:
                 raise SystemExit('%s does not match the manifest' % name)
-            with open(os.path.join(out, name), 'wb') as w:
+            with open(os.path.join(staged, name), 'wb') as w:
                 w.write(files[name])
-    finally:
-        shutil.rmtree(os.path.join(out, 'x'), ignore_errors=True)
+        if os.path.lexists(out):
+            raise SystemExit('refusing: %s already exists' % out)
+        # Publish the directory only after all three files have been verified and written.
+        os.rename(staged, out)
     for name in BINARIES:
         print('%s  %s' % (pinned[name], name))
     print('staged in %s, checked against evidence/manifest-%s.tsv' % (out, VERSION))
