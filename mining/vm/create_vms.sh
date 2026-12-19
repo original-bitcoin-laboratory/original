@@ -59,9 +59,17 @@ create() {
 }
 
 seal() {
+  local vm info state
   for vm in $VMS; do
-    if vbm showvminfo "$vm" --machinereadable | grep -q '^VMState="running"'; then
-      echo "power off $vm first"; exit 3; fi
+    if ! info=$(vbm showvminfo "$vm" --machinereadable); then
+      printf 'cannot read the state of %s\n' "$vm" >&2
+      exit 3
+    fi
+    state=$(printf '%s\n' "$info" | sed -n 's/^VMState="\([^"]*\)"$/\1/p')
+    if [ "$state" != poweroff ]; then
+      printf 'power off %s first (VM state: %s)\n' "$vm" "${state:-unknown}" >&2
+      exit 3
+    fi
   done
   for vm in $VMS; do vbm modifyvm "$vm" --nic1 none; done
   show
