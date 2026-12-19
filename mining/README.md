@@ -63,21 +63,40 @@ those checks and a binding record (which file is running, as which process, sinc
 
 ## Records
 
+From the `original` checkout on each guest, capture the node while it is running. This example
+is for b-node-1. Use `b-node-2` and `capture-2` on the second guest.
+
 ```bash
-bash mining/node/capture.sh ~/b-node-1 /path/to/capture-1     # while it runs
-bash mining/node/stop_node.sh ~/b-node-1                      # a close request; the program exits itself
-python3 mining/verify_b.py capture-1 capture-2 --prev <previous capture>/datadir/blk0001.dat
+bash mining/node/capture.sh "$HOME/b-node-1" "$HOME/b-captures/capture-1"
 ```
 
 A capture holds a fresh binding record, the data directory, `debug.log` and the program's window. It
 includes the node's wallet, so captures are kept in private storage; what is published here is the
 verifier's report and hashes.
 
+To stop the node after the capture, run `bash mining/node/stop_node.sh "$HOME/b-node-1"` on its guest.
+
+On the verification machine, place the two capture directories under `$HOME/b-captures/` in
+private storage. From the `original` checkout, compare the two captures:
+
+```bash
+python3 mining/verify_b.py "$HOME/b-captures/capture-1" "$HOME/b-captures/capture-2"
+```
+
+To check whether a node only appended blocks since an earlier capture of that same node, give
+`--prev` the earlier block file. Here the earlier capture is named `previous-capture-1`:
+
+```bash
+python3 mining/verify_b.py "$HOME/b-captures/capture-1" \
+  --prev "$HOME/b-captures/previous-capture-1/datadir/blk0001.dat"
+```
+
 `verify_b.py` checks, from the bytes: block 0 is 2009's; every hash meets its target; every merkle root
 rebuilds; nBits follows the program's own retarget rule (every 2016 blocks, from blocks h−2016 to h−1,
-clamped to ×¼…×4, capped at `0x1d00ffff`); every block's time is after the median of the 11 before it;
-each capture only appended to the one before; the two nodes are on one chain; the bound files are the
-release's; and whether one process ran from start to capture. Its tests
+clamped to ×¼…×4, capped at `0x1d00ffff`); and every block's time is after the median of the 11 before it.
+It also checks the bound files against the release and reports whether the same process ran from start
+to capture. With two captures it compares their chains. With `--prev` it checks that the bytes of the
+earlier block file form a prefix of the current file. Its tests
 ([`test_verify_b.py`](test_verify_b.py)) pass the whole real 2009 chain, including its first difficulty
 change at height 32,256, and fail each altered control.
 
