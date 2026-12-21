@@ -9,7 +9,9 @@ import datetime
 import hashlib
 import os
 import struct
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -258,6 +260,20 @@ class Record(unittest.TestCase):
 
     def test_version_sort_is_numeric(self):
         self.assertEqual(sorted(['v0.1.9', 'v0.1.10', 'v0.1.3'], key=_version_key), ['v0.1.3', 'v0.1.9', 'v0.1.10'])
+
+
+class CommandLine(unittest.TestCase):
+    def test_removes_work_directory_when_json_cannot_be_written(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = os.path.join(directory, 'missing', 'report.json')
+            env = dict(os.environ, TMPDIR=directory, TEMP=directory, TMP=directory)
+            # No archives are present, so the required 7-Zip path is never executed.
+            command = [sys.executable, verify.__file__, '--artifacts', directory,
+                       '--7z', sys.executable, '--json', report]
+            result = subprocess.run(command, env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('FileNotFoundError', result.stderr)
+            self.assertEqual(os.listdir(directory), [])
 
 
 if __name__ == '__main__':
