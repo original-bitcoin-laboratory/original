@@ -483,10 +483,10 @@ def main():
         print('   evidence/manifest-%s.tsv matches:   %s' % (name, 'PASS' if man_ok else 'FAIL'))
         return 0 if same and man_ok else 1
     finally:
+        shutil.rmtree(work, ignore_errors=True)
         if a.json:
             with open(a.json, 'w', encoding='utf-8', newline='\n') as w:
                 json.dump(report, w, indent=1, default=str)
-        shutil.rmtree(work, ignore_errors=True)
 
 
 if __name__ == '__main__':
