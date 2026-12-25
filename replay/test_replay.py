@@ -18,6 +18,8 @@ import sys
 import tempfile
 import threading
 import unittest
+from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -249,6 +251,43 @@ class Headers(unittest.TestCase):
     def test_compact_round_trip(self):
         for bits in (0x1d00ffff, 0x1d00d86a, 0x1b0404cb, 0x170331db):
             self.assertEqual(fetch_chain.target_to_bits(fetch_chain.bits_to_target(bits)), bits)
+
+
+class ChainReportPaths(unittest.TestCase):
+    def test_check_only_records_the_inputs_it_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'checkout'
+            report = root / 'replay' / 'CHAIN.json'
+            report.parent.mkdir(parents=True)
+            report.write_text('{"fetch": {"source": "local fixture"}}', encoding='utf-8')
+            blocks = fake_chain(2)
+            headers = b''.join(block[:80] for block in blocks)
+            hashes = [dsha(block[:80]) for block in blocks]
+            checked = (hashes, [fetch_chain.YEAR_END - 1, fetch_chain.YEAR_END], 2)
+            alternate = root / 'alternate inputs'
+            external = Path(directory) / 'external'
+            cases = (
+                (root / 'artifacts' / 'chain', [], 'artifacts/chain'),
+                (alternate, ['--out', str(alternate)], 'alternate inputs'),
+                (external, ['--out', str(external)], external.as_posix()),
+            )
+            for storage, options, report_directory in cases:
+                with self.subTest(storage=storage):
+                    storage.mkdir(parents=True)
+                    (storage / 'headers.dat').write_bytes(headers)
+                    write_blocks(storage / 'blocks-2009.dat', blocks[:1])
+                    args = [fetch_chain.__file__, '--check-only', *options]
+                    checks = mock.patch.multiple(
+                        fetch_chain, ROOT=str(root),
+                        check_headers=mock.Mock(return_value=checked),
+                        merkle_root=mock.Mock(return_value=blocks[0][36:68]),
+                    )
+                    with checks, mock.patch.object(sys, 'argv', args), mock.patch('builtins.print'):
+                        self.assertEqual(fetch_chain.main(), 0)
+                    record = load_json(report)
+                    self.assertEqual(record['headers_file'], report_directory + '/headers.dat')
+                    self.assertEqual(record['blocks_file'], report_directory + '/blocks-2009.dat')
+                    self.assertEqual(record['fetch'], {'source': 'local fixture'})
 
 
 if __name__ == '__main__':

@@ -13,6 +13,7 @@ No explorer or archive is trusted. A different set of 2009 blocks could only pas
 proof of work than the whole chain since; checks 1 and 2 are what rule that out.
 
     python replay/fetch_chain.py               writes artifacts/chain/ and replay/CHAIN.json
+    python replay/fetch_chain.py --out DIR     save and check the files in DIR
     python replay/fetch_chain.py --peer IP     use this peer first
     python replay/fetch_chain.py --check-only  re-check the saved files offline and rewrite CHAIN.json
     python replay/fetch_chain.py --reconfirm   ask other peers again about the saved chain, then check
@@ -29,6 +30,7 @@ import socket
 import struct
 import sys
 import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAGIC = bytes.fromhex('f9beb4d9')
@@ -315,15 +317,23 @@ def second_opinions(ips, used, hashes, want=2, attempts=8):
 
 # ---------------------------------------------------------------- the saved files, checked
 
+def report_input_path(path):
+    try:
+        return path.relative_to(Path(ROOT).resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def check_files(out_dir, fetch_meta):
     """Re-check everything from the saved files alone, and return the CHAIN.json record."""
-    with open(os.path.join(out_dir, 'headers.dat'), 'rb') as f:
+    headers_path = Path(out_dir, 'headers.dat').resolve()
+    with headers_path.open('rb') as f:
         data = f.read()
     headers = [data[k:k + 80] for k in range(0, len(data), 80)]
     hashes, times, work = check_headers(headers)
     n = next(h for h in range(len(times)) if times[h] >= YEAR_END) - 1
-    path = os.path.join(out_dir, 'blocks-2009.dat')
-    with open(path, 'rb') as f:
+    blocks_path = Path(out_dir, 'blocks-2009.dat').resolve()
+    with blocks_path.open('rb') as f:
         blob = f.read()
     i, h = 0, 0
     while i < len(blob):
@@ -344,11 +354,11 @@ def check_files(out_dir, fetch_meta):
         'last_hash': hashes[n][::-1].hex(),
         'last_time_utc': datetime.datetime.fromtimestamp(times[n], datetime.timezone.utc).isoformat(),
         'first_2010_height': n + 1,
-        'blocks_file': 'artifacts/chain/blocks-2009.dat',
+        'blocks_file': report_input_path(blocks_path),
         'blocks_file_format': 'for each height from 0: 4-byte little-endian length, then the block as serialized on the wire',
         'blocks_file_sha256': hashlib.sha256(blob).hexdigest(),
         'blocks_checked': 'each carries its checked header, lists no transaction twice, and rebuilds its merkle root',
-        'headers_file': 'artifacts/chain/headers.dat',
+        'headers_file': report_input_path(headers_path),
         'headers_file_sha256': hashlib.sha256(data).hexdigest(),
         'headers_checked_to_height': tip,
         'headers_checked_to_hash': hashes[-1][::-1].hex(),
@@ -371,7 +381,8 @@ def write_chain_json(record):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--peer')
-    ap.add_argument('--out', default=os.path.join(ROOT, 'artifacts', 'chain'))
+    ap.add_argument('--out', default=os.path.join(ROOT, 'artifacts', 'chain'),
+                    help='directory for the saved headers and blocks')
     ap.add_argument('--check-only', action='store_true')
     ap.add_argument('--reconfirm', action='store_true')
     a = ap.parse_args()
