@@ -73,15 +73,18 @@ WSL with Ubuntu:
 sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install -y wine wine32:i386 xvfb
 ```
 
-Then, from the repository root (on Windows the scripts call WSL themselves):
+Then run these commands from the repository root on Linux or WSL.
 
 ```bash
-python tools/fetch.py                   # the release archive
-python replay/fetch_chain.py            # the chain; writes artifacts/chain/ and replay/CHAIN.json
-python replay/fetch_chain.py --check-only
-python replay/run_replay.py             # the run and the verdict; writes replay/RESULT.json
-python replay/test_replay.py            # tests that need neither Wine nor the network
+python3 tools/fetch.py                   # the release archive
+python3 replay/fetch_chain.py            # the chain; writes artifacts/chain/ and replay/CHAIN.json
+python3 replay/fetch_chain.py --check-only
+python3 replay/run_replay.py             # the run and the verdict; writes replay/RESULT.json
+python3 replay/test_replay.py            # tests that need neither Wine nor the network
 ```
+
+In Windows PowerShell, use `python` for the same commands. The replay driver launches
+the isolated run in WSL.
 
 `ISOLATION_ONLY=1` makes `inside_namespace.sh` stop after the isolation checks and print them.
 
