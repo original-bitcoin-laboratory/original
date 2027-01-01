@@ -485,8 +485,16 @@ def main():
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if a.json:
-            with open(a.json, 'w', encoding='utf-8', newline='\n') as w:
-                json.dump(report, w, indent=1, default=str)
+            destination = os.path.realpath(a.json)
+            with tempfile.TemporaryDirectory(
+                prefix='.verify-report-', dir=os.path.dirname(destination),
+            ) as output_dir:
+                staged = os.path.join(output_dir, 'report.json')
+                with open(staged, 'w', encoding='utf-8', newline='\n') as w:
+                    json.dump(report, w, indent=1, default=str)
+                if os.path.isfile(destination):
+                    shutil.copymode(destination, staged)
+                os.replace(staged, destination)
 
 
 if __name__ == '__main__':

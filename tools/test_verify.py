@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import verify  # noqa: E402
@@ -263,6 +265,36 @@ class Record(unittest.TestCase):
 
 
 class CommandLine(unittest.TestCase):
+    def test_partial_json_write_preserves_the_previous_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / 'report.json'
+            previous = b'{"previous": true}'
+            report.write_bytes(previous)
+            if os.name == 'posix':
+                report.chmod(0o640)
+            mode = report.stat().st_mode
+            command = [verify.__file__, '--artifacts', directory,
+                       '--7z', sys.executable, '--json', str(report)]
+
+            def partial_dump(report_data, stream, **kwargs):
+                stream.write('{"rows": [')
+                raise OSError('simulated report write failure')
+
+            with mock.patch.object(sys, 'argv', command), mock.patch('builtins.print'):
+                with mock.patch.object(verify.json, 'dump', side_effect=partial_dump):
+                    with self.assertRaisesRegex(OSError, 'simulated report write failure'):
+                        verify.main()
+
+                self.assertEqual(report.read_bytes(), previous)
+                self.assertEqual(report.stat().st_mode, mode)
+                self.assertCountEqual(report.parent.iterdir(), [report])
+
+                self.assertEqual(verify.main(), 1)  # No archives were supplied.
+
+            self.assertIsNone(verify.json.loads(report.read_bytes())['selected'])
+            self.assertEqual(report.stat().st_mode, mode)
+            self.assertCountEqual(report.parent.iterdir(), [report])
+
     def test_removes_work_directory_when_json_cannot_be_written(self):
         with tempfile.TemporaryDirectory() as directory:
             report = os.path.join(directory, 'missing', 'report.json')
